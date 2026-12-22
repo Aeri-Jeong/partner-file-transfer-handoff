@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>safews-file 참고 화면</title>
+<style>
+  body { font-family: system-ui, "Malgun Gothic", sans-serif; margin: 0; color: #1f2933; background: #f5f7fa; }
+  header { background: #1f2933; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header label { font-size: 13px; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  section { background: #fff; border: 1px solid #d9e0e7; border-radius: 6px; padding: 14px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border-bottom: 1px solid #e4e9ef; padding: 6px 8px; text-align: left; vertical-align: middle; }
+  th { background: #f0f3f6; }
+  .wrap { overflow-x: auto; }
+  button, input, select { font: inherit; font-size: 13px; }
+  button { padding: 3px 8px; cursor: pointer; }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 12px; background: #e4e9ef; }
+  .tag.ACTIVE { background: #d3f0dc; } .tag.REJECTED, .tag.QUARANTINED { background: #fbd5d5; }
+  #msg { font-size: 13px; min-height: 18px; margin-bottom: 8px; color: #b42318; }
+  #editorBox { display: none; position: fixed; inset: 0; background: #fff; z-index: 10; flex-direction: column; }
+  #editorBar { padding: 6px 10px; background: #1f2933; color: #fff; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  #editorHolder { flex: 1; }
+  .note { font-size: 12px; color: #52606d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>safews-file 참고 화면</h1>
+  <label>사용자 ID <input id="userId" value="emp001" size="10"></label>
+  <span class="note" style="color:#cbd2d9">개발 확인용입니다. 실제 화면은 safews-web(Vue)에서 만듭니다.</span>
+</header>
+<main>
+  <div id="msg"></div>
+  <section>
+    <h2>새 파일 올리기</h2>
+    <input type="file" id="newFile"> <button onclick="uploadNew()">올리기</button>
+  </section>
+  <section>
+    <h2>파일 목록</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>ID</th><th>이름</th><th>소유자</th><th>상태</th><th>현재 버전</th><th>동작</th></tr></thead>
+      <tbody id="files"></tbody>
+    </table></div>
+  </section>
+  <section id="detail" style="display:none">
+    <h2 id="detailTitle"></h2>
+    <p>
+      새 버전 올리기: <input type="file" id="verFile"> <button onclick="uploadVersion()">올리기</button>
+      <span class="note">(내가 본 현재 버전 번호를 함께 보내 충돌을 확인합니다)</span>
+    </p>
+    <p>
+      공유: <input id="shareUser" placeholder="대상 사용자 ID" size="12">
+      <label><input type="checkbox" id="pView" checked>보기</label>
+      <label><input type="checkbox" id="pEdit">편집</label>
+      <label><input type="checkbox" id="pDown">다운로드</label>
+      <label><input type="checkbox" id="pHist">이전 버전</label>
+      <button onclick="share()">적용</button>
+    </p>
+    <div class="wrap"><table>
+      <thead><tr><th>버전</th><th>상태</th><th>만든 방식</th><th>만든 사람</th><th>시각</th><th>크기</th><th>동작</th></tr></thead>
+      <tbody id="versions"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<div id="editorBox">
+  <div id="editorBar"><span id="editorTitle"></span><button onclick="closeEditor()">닫기</button></div>
+  <div id="editorHolder"><div id="editor"></div></div>
+</div>
+
+<script>
+const API = '/api/file';
+let current = null;      // 선택한 파일
+let docEditor = null;
+
+function headers() { return { 'X-User-Id': document.getElementById('userId').value.trim() }; }
+function msg(text) { document.getElementById('msg').textContent = text || ''; }
+function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+async function call(path, options = {}) {
+  const res = await fetch(API + path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+  if (!res.ok) {
+    let text = res.status + ' 오류';
+    try { text = (await res.json()).message || text; } catch (e) {}
+    throw new Error(text);
+  }
+  return res;
+}
+
+async function loadFiles() {
+  try {
+    const files = await (await call('/files')).json();
+    document.getElementById('files').innerHTML = files.map(f => `
+      <tr>
+        <td>${f.id}</td><td>${esc(f.name)}</td><td>${esc(f.ownerId)}</td>
+        <td><span class="tag ${f.status}">${f.status}</span></td><td>${f.currentVersionNo ?? '-'}</td>
+        <td>
+          <button onclick="select(${f.id})">버전</button>
+          <button onclick="download(${f.id})">다운로드</button>
+          <button onclick="openEditor(${f.id}, 'view')">웹 조회</button>
+          <button onclick="openEditor(${f.id}, 'edit')">웹 편집</button>
+          <button onclick="removeFile(${f.id})">삭제</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="6">파일이 없습니다.</td></tr>';
+    if (current) { const again = files.find(f => f.id === current.id); if (again) await select(again.id, again); }
+  } catch (e) { msg(e.message); }
+}
+
+async function select(fileId, file) {
+  try {
+    current = file || (await (await call('/files')).json()).find(f => f.id === fileId);
+    const versions = await (await call(`/files/${fileId}/versions`)).json();
+    document.getElementById('detail').style.display = '';
+    document.getElementById('detailTitle').textContent = `버전 이력: ${current.name}`;
+    document.getElementById('versions').innerHTML = versions.map(v => `
+      <tr>
+        <td>v${v.versionNo}${v.versionNo === current.currentVersionNo ? ' (현재)' : ''}</td>
+        <td><span class="tag ${v.status}">${v.status}</span> ${esc(v.scanMessage || '')}</td>
+        <td>${v.source}${v.restoredFromVersionNo ? ' (v' + v.restoredFromVersionNo + ')' : ''}</td>
+        <td>${esc(v.createdBy)}</td><td>${new Date(v.createdAt).toLocaleString()}</td><td>${v.sizeBytes}</td>
+        <td>${v.status === 'ACTIVE' ? `
+          <button onclick="download(${fileId}, ${v.versionNo})">다운로드</button>
+          <button onclick="openEditor(${fileId}, 'view', ${v.versionNo})">웹 조회</button>
+          ${v.versionNo !== current.currentVersionNo ? `<button onclick="restore(${fileId}, ${v.versionNo})">이 버전으로 되돌리기</button>` : ''}` : ''}
+        </td>
+      </tr>`).join('');
+  } catch (e) { msg(e.message); }
+}
+
+async function uploadNew() {
+  const input = document.getElementById('newFile');
+  if (!input.files[0]) return msg('파일을 고르세요.');
+  const form = new FormData(); form.append('file', input.files[0]);
+  try {
+    const v = await (await call('/files', { method: 'POST', body: form })).json();
+    msg(v.status === 'REJECTED' ? '보안검사에서 반려되었습니다: ' + v.scanMessage : '');
+    input.value = ''; await loadFiles();
+  } catch (e) { msg(e.message); }
+}
+
+async function uploadVersion() {
+  const input = document.getElementById('verFile');
+  if (!current || !input.files[0]) return msg('파일을 고르세요.');
+  const form = new FormData(); form.append('file', input.files[0]);
+  if (current.currentVersionNo != null) form.append('baseVersionNo', current.currentVersionNo);
+  try {
+    const v = await (await call(`/files/${current.id}/versions`, { method: 'POST', body: form })).json();
+    msg(v.status === 'REJECTED' ? '보안검사에서 반려되었습니다: ' + v.scanMessage : '');
+    input.value = ''; await loadFiles();
+  } catch (e) { msg(e.message); }
+}
+
+async function download(fileId, versionNo) {
+  try {
+    const res = await call(versionNo ? `/files/${fileId}/versions/${versionNo}/download` : `/files/${fileId}/download`);
+    const name = decodeURIComponent((res.headers.get('Content-Disposition') || '').split("filename*=UTF-8''")[1] || 'download');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click();
+    URL.revokeObjectURL(a.href); msg('');
+  } catch (e) { msg(e.message); }
+}
+
+async function restore(fileId, versionNo) {
+  try { await call(`/files/${fileId}/versions/${versionNo}/restore`, { method: 'POST' }); msg(''); await loadFiles(); }
+  catch (e) { msg(e.message); }
+}
+
+async function share() {
+  if (!current) return;
+  const body = {
+    userId: document.getElementById('shareUser').value,
+    canView: document.getElementById('pView').checked, canEdit: document.getElementById('pEdit').checked,
+    canDownload: document.getElementById('pDown').checked, canViewHistory: document.getElementById('pHist').checked };
+  try {
+    await call(`/files/${current.id}/permissions`, { method: 'PUT', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' } });
+    msg('공유 권한을 적용했습니다.');
+  } catch (e) { msg(e.message); }
+}
+
+async function removeFile(fileId) {
+  if (!confirm('삭제할까요? 화면에서만 사라지고 원본은 격리 보관됩니다.')) return;
+  try { await call(`/files/${fileId}`, { method: 'DELETE' }); current = null;
+    document.getElementById('detail').style.display = 'none'; msg(''); await loadFiles(); }
+  catch (e) { msg(e.message); }
+}
+
+// ---------------- ONLYOFFICE ----------------
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (window.DocsAPI) return resolve();
+    const s = document.createElement('script'); s.src = src; s.onload = resolve;
+    s.onerror = () => reject(new Error('ONLYOFFICE 에 접속할 수 없습니다: ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function openEditor(fileId, mode, versionNo) {
+  try {
+    const settings = await (await call('/onlyoffice/settings')).json();
+    const query = `fileId=${fileId}&mode=${mode}` + (versionNo ? `&versionNo=${versionNo}` : '');
+    const config = await (await call('/onlyoffice/config?' + query)).json();
+    await loadScript(settings.documentServerUrl.replace(/\/+$/, '') + '/web-apps/apps/api/documents/api.js');
+    document.getElementById('editorTitle').textContent = config.document.title + (mode === 'edit' ? ' (편집)' : ' (조회)');
+    document.getElementById('editorBox').style.display = 'flex';
+    docEditor = new DocsAPI.DocEditor('editor', config);
+    msg('');
+  } catch (e) { msg(e.message); }
+}
+
+function closeEditor() {
+  if (docEditor) { docEditor.destroyEditor(); docEditor = null; }
+  document.getElementById('editorHolder').innerHTML = '<div id="editor"></div>';
+  document.getElementById('editorBox').style.display = 'none';
+  // 편집을 닫으면 ONLYOFFICE 가 10초쯤 뒤 저장 콜백을 보낸다. 잠시 뒤 목록을 새로 읽는다.
+  setTimeout(loadFiles, 15000);
+  loadFiles();
+}
+
+document.getElementById('userId').addEventListener('change', () => { current = null;
+  document.getElementById('detail').style.display = 'none'; loadFiles(); });
+loadFiles();
+</script>
+</body>
+</html>

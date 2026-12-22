@@ -1,0 +1,36 @@
+# ONLYOFFICE Docs (Community) 로컬 실행용.
+#   실행:  docker compose up -d
+#   확인:  http://localhost:8080/healthcheck  →  true
+#   종료:  docker compose down
+#
+# 사내에서는 ONLYOFFICE_IMAGE 를 사내 이미지 저장소 주소로 바꿔 실행한다.
+#   예) ONLYOFFICE_IMAGE=<사내저장소>/onlyoffice/documentserver:10.0.0 docker compose up -d
+services:
+  onlyoffice:
+    image: ${ONLYOFFICE_IMAGE:-onlyoffice/documentserver:10.0.0}
+    container_name: safews-onlyoffice
+    ports:
+      - "8080:80"
+    environment:
+      # safews-file 의 safews.onlyoffice.jwt-secret 과 같은 값이어야 한다. 운영에서는 Secret 으로 주입.
+      - JWT_SECRET=${JWT_SECRET:-local-dev-secret-change-me-32bytes-min}
+      # 사설 IP(사내망, 클러스터 내부, 내 PC)에 있는 safews-file 에서 파일을 받아오려면 필요
+      - ALLOW_PRIVATE_IP_ADDRESS=true
+      # 테스트 페이지(/example/). 연동 전 동작 확인용. 운영에서는 false
+      - EXAMPLE_ENABLED=${EXAMPLE_ENABLED:-false}
+    extra_hosts:
+      # 컨테이너 안에서 내 PC 에 띄운 safews-file(8081) 에 접속하기 위한 이름
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - onlyoffice_log:/var/log/onlyoffice
+      - onlyoffice_data:/var/www/onlyoffice/Data
+      - onlyoffice_lib:/var/lib/onlyoffice
+      # 한글 글꼴(.ttf, .otf)을 fonts 폴더에 넣으면 시작할 때 등록된다
+      - ./fonts:/usr/share/fonts/truetype/custom
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+volumes:
+  onlyoffice_log:
+  onlyoffice_data:
+  onlyoffice_lib:

@@ -1,0 +1,45 @@
+# 참고용 기본 설정 (로컬 실행). 비밀 값은 운영에서 반드시 k8s Secret 등으로 주입하세요.
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/db/safews-file;MODE=PostgreSQL
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update        # 참고용. 실제 개발에서는 Flyway 등으로 스키마를 관리하세요 (docs/schema.sql 참고)
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 200MB
+
+safews:
+  storage:
+    root: ./data/storage                 # 파일 저장 위치 (pending / files / quarantine 하위 폴더)
+  scan:
+    on-web-edit: true                    # 웹 편집 저장 시에도 보안검사를 할지 (인수인계 문서의 미결 사항)
+  onlyoffice:
+    # 브라우저가 ONLYOFFICE에 접속하는 주소
+    document-server-url: http://localhost:8080
+    # 이 서버가 ONLYOFFICE에서 편집 결과를 받아올 때 쓰는 주소. 비우면 document-server-url 사용
+    document-server-internal-url:
+    # ONLYOFFICE가 이 서버를 부를 때 쓰는 주소 (파일 받기, 저장 콜백)
+    file-service-url: http://host.docker.internal:8081
+    # ONLYOFFICE 컨테이너의 JWT_SECRET과 같은 값
+    jwt-secret: local-dev-secret-change-me-32bytes-min
+    # ONLYOFFICE에 넘기는 파일 주소의 서명 키와 유효 시간
+    url-signing-secret: local-url-signing-secret-change-me
+    content-url-ttl-seconds: 300
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: jdbc:postgresql://localhost:5432/safews_file
+    username: safews
+    password: safews

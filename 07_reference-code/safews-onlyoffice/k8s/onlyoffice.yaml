@@ -1,0 +1,132 @@
+# ONLYOFFICE Docs (Community) k8s 배포 초안.
+#
+# 주의
+#  - 이 파일은 공식 Docker 설정을 k8s 형식으로 옮긴 초안이다. 실제 클러스터에서 검증하지 않았다.
+#  - Community 는 클러스터(여러 Pod)를 지원하지 않는다. replicas 는 1 로 고정한다.
+#  - <...> 로 표시한 값은 사내 환경에 맞게 바꾼다.
+#  - 공식 Helm 차트(ONLYOFFICE/Kubernetes-Docs)는 유료 에디션 이미지 기준이라 쓰지 않는다.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: onlyoffice-jwt
+type: Opaque
+stringData:
+  secret: <safews-file 과 같은 JWT 비밀 값. 실제 값은 저장소에 올리지 말 것>
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: onlyoffice-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+  # storageClassName: <사내 스토리지 클래스>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: onlyoffice
+  labels:
+    app: onlyoffice
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: onlyoffice
+  template:
+    metadata:
+      labels:
+        app: onlyoffice
+    spec:
+      # 종료 전에 편집 중인 문서를 저장시키는 데 최대 5분이 걸릴 수 있다
+      terminationGracePeriodSeconds: 300
+      containers:
+        - name: documentserver
+          image: <사내저장소>/onlyoffice/documentserver:10.0.0
+          ports:
+            - containerPort: 80
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: onlyoffice-jwt
+                  key: secret
+            - name: ALLOW_PRIVATE_IP_ADDRESS
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /healthcheck
+              port: 80
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: 80
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          lifecycle:
+            preStop:
+              exec:
+                command: ["documentserver-prepare4shutdown"]
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              memory: 8Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/onlyoffice
+              subPath: lib
+            - name: data
+              mountPath: /var/www/onlyoffice/Data
+              subPath: data
+            # 한글 글꼴. 글꼴을 담은 PVC 나 ConfigMap 을 준비한 뒤 주석을 푼다
+            # - name: fonts
+            #   mountPath: /usr/share/fonts/truetype/custom
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: onlyoffice-data
+        # - name: fonts
+        #   persistentVolumeClaim:
+        #     claimName: onlyoffice-fonts
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: onlyoffice
+spec:
+  selector:
+    app: onlyoffice
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# 브라우저(RBS 포함)가 접속하는 주소. 편집기는 WebSocket 을 쓰므로 긴 연결을 허용해야 한다.
+# 아래 annotation 은 nginx ingress 기준이다. 사내 Ingress 종류에 맞게 바꾼다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: onlyoffice
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "200m"
+spec:
+  rules:
+    - host: <onlyoffice 접속 주소>
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: onlyoffice
+                port:
+                  number: 80
