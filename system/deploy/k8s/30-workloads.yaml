@@ -1,0 +1,712 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+  namespace: pft-edge
+  labels: {app: portal}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: portal}
+  template:
+    metadata:
+      labels: {app: portal}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: edge}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: edge, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: portal
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["portal"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: CORE_URL, value: "http://core.pft-core:8080"}
+            - {name: DIRECTORY_FILE, value: "/etc/pft/directory.json"}
+            - {name: CREDENTIALS_FILE, value: "/etc/pft-cred/credentials.json"}
+            - {name: TRUST_PROXY, value: "1"}
+            - name: KEY_PRIVATE
+              valueFrom:
+                secretKeyRef: {name: portal-signing-key, key: private}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: pft-directory, mountPath: /etc/pft, readOnly: true}
+            - {name: portal-credentials, mountPath: /etc/pft-cred, readOnly: true}
+      volumes:
+        - name: pft-directory
+          configMap: {name: pft-directory}
+        - name: portal-credentials
+          secret: {secretName: portal-credentials}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+  namespace: pft-edge
+spec:
+  selector: {app: portal}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core
+  namespace: pft-core
+  labels: {app: core}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: core}
+  template:
+    metadata:
+      labels: {app: core}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: core}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: core, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: core
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["core"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: DB_PATH, value: "/data/core.db"}
+            - {name: DIRECTORY_FILE, value: "/etc/pft/directory.json"}
+            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: SCAN_URL, value: "http://scan.pft-workshop:8080"}
+            - {name: VIEW_URL, value: "http://view.pft-workshop:8080"}
+            - {name: DRM_URL, value: "http://drm.pft-workshop:8080"}
+            - {name: APPROVAL_URL, value: "http://approval.pft-approval:8080"}
+            - name: KEY_PRIVATE
+              valueFrom:
+                secretKeyRef: {name: core-signing-key, key: private}
+          ports:
+            - {containerPort: 8080}
+            - {containerPort: 8081}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: pft-directory, mountPath: /etc/pft, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: core-data}
+        - name: pft-directory
+          configMap: {name: pft-directory}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core
+  namespace: pft-core
+spec:
+  selector: {app: core}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+    - {name: p8081, port: 8081, targetPort: 8081}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: core-data
+  namespace: pft-core
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scan
+  namespace: pft-workshop
+  labels: {app: scan}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: scan}
+  template:
+    metadata:
+      labels: {app: scan}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 파일을 여는 코드는 샌드박스 런타임에서만 돈다. 클러스터에 gVisor RuntimeClass 가 있어야 한다.
+      runtimeClassName: gvisor
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: workshop}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: workshop, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: scan
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["scan"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: SCANNER_URL, value: "http://REPLACE-security-module.example.internal/scan"}
+            - {name: ALLOW_MOCK, value: "1"}
+            - name: KEY_PRIVATE
+              valueFrom:
+                secretKeyRef: {name: scan-signing-key, key: private}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scan
+  namespace: pft-workshop
+spec:
+  selector: {app: scan}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: view
+  namespace: pft-workshop
+  labels: {app: view}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: view}
+  template:
+    metadata:
+      labels: {app: view}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 파일을 여는 코드는 샌드박스 런타임에서만 돈다. 클러스터에 gVisor RuntimeClass 가 있어야 한다.
+      runtimeClassName: gvisor
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: workshop}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: workshop, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: view
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["view"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: view
+  namespace: pft-workshop
+spec:
+  selector: {app: view}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drm
+  namespace: pft-workshop
+  labels: {app: drm}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: drm}
+  template:
+    metadata:
+      labels: {app: drm}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 파일을 여는 코드는 샌드박스 런타임에서만 돈다. 클러스터에 gVisor RuntimeClass 가 있어야 한다.
+      runtimeClassName: gvisor
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: workshop}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: workshop, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: drm
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["drm"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: ALLOW_MOCK, value: "1"}
+            - name: KEY_PRIVATE
+              valueFrom:
+                secretKeyRef: {name: drm-signing-key, key: private}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: drm
+  namespace: pft-workshop
+spec:
+  selector: {app: drm}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault
+  namespace: pft-vault
+  labels: {app: vault}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: vault}
+  template:
+    metadata:
+      labels: {app: vault}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: vault}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: vault, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: vault
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["vault"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: DATA_DIR, value: "/data"}
+            - {name: KMS_URL, value: "http://kms.pft-kms:8080"}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: vault-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  namespace: pft-vault
+spec:
+  selector: {app: vault}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault-data
+  namespace: pft-vault
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gate
+  namespace: pft-gate
+  labels: {app: gate}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: gate}
+  template:
+    metadata:
+      labels: {app: gate}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: gate}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: gate, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gate
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["gate"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: CORE_INTERNAL_URL, value: "http://core.pft-core:8081"}
+            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: TRUST_PROXY, value: "1"}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gate
+  namespace: pft-gate
+spec:
+  selector: {app: gate}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit
+  namespace: pft-audit
+  labels: {app: audit}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: audit}
+  template:
+    metadata:
+      labels: {app: audit}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: audit}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: audit, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: audit
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["audit"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - {name: DATA_DIR, value: "/data"}
+            - {name: WORM_DIR, value: "/worm"}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: worm, mountPath: /worm}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: audit-data}
+        - name: worm
+          persistentVolumeClaim: {claimName: audit-worm}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit
+  namespace: pft-audit
+spec:
+  selector: {app: audit}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: audit-data
+  namespace: pft-audit
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 20Gi}
+---
+# 이력 사본. 운영에서는 클러스터 밖 변경 불가(WORM) 저장소를 연결한다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: audit-worm
+  namespace: pft-audit
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: approval
+  namespace: pft-approval
+  labels: {app: approval}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: approval}
+  template:
+    metadata:
+      labels: {app: approval}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: approval}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: approval, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: approval
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["approval"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - name: KEY_PRIVATE
+              valueFrom:
+                secretKeyRef: {name: approval-signing-key, key: private}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: approval
+  namespace: pft-approval
+spec:
+  selector: {app: approval}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kms
+  namespace: pft-kms
+  labels: {app: kms}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: kms}
+  template:
+    metadata:
+      labels: {app: kms}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # 방마다 전용 노드풀을 쓴다. 노드에 이 라벨과 같은 이름의 taint 를 걸어 둔다.
+      nodeSelector: {pft.io/pool: kms}
+      tolerations:
+        - {key: pft.io/pool, operator: Equal, value: kms, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kms
+          image: REGISTRY.example.internal/pft@sha256:REPLACE_WITH_SIGNED_DIGEST
+          args: ["kms"]
+          envFrom:
+            - configMapRef: {name: pft-common}
+          env:
+            - name: KMS_MASTER
+              valueFrom:
+                secretKeyRef: {name: kms-master, key: master}
+          ports:
+            - {containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kms
+  namespace: pft-kms
+spec:
+  selector: {app: kms}
+  ports:
+    - {name: p8080, port: 8080, targetPort: 8080}

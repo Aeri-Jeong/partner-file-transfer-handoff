@@ -1,0 +1,42 @@
+# 사내·RBS 용 포털 주소. 로그인과 API 만 연다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: portal
+  namespace: pft-edge
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [files.example.internal, export.example.com]
+      secretName: pft-tls
+  rules:
+    - host: files.example.internal
+      http:
+        paths:
+          - {path: /login, pathType: Exact, backend: {service: {name: portal, port: {number: 8080}}}}
+          - {path: /logout, pathType: Exact, backend: {service: {name: portal, port: {number: 8080}}}}
+          - {path: /api, pathType: Prefix, backend: {service: {name: portal, port: {number: 8080}}}}
+    # 사외 수신용 주소에서는 수신 전용 로그인과 받은 반출 목록만 연다.
+    - host: export.example.com
+      http:
+        paths:
+          - {path: /export-login, pathType: Exact, backend: {service: {name: portal, port: {number: 8080}}}}
+          - {path: /logout, pathType: Exact, backend: {service: {name: portal, port: {number: 8080}}}}
+          - {path: /api/exports, pathType: Exact, backend: {service: {name: portal, port: {number: 8080}}}}
+---
+# 반출구. 파일이 클러스터 밖으로 나가는 유일한 주소.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gate
+  namespace: pft-gate
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [export.example.com]
+      secretName: pft-tls
+  rules:
+    - host: export.example.com
+      http:
+        paths:
+          - {path: /exports, pathType: Prefix, backend: {service: {name: gate, port: {number: 8080}}}}

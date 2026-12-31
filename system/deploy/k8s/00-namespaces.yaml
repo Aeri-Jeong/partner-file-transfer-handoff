@@ -1,0 +1,96 @@
+# 방 하나가 네임스페이스 하나다. 모든 네임스페이스에 Pod Security 'restricted' 를 강제한다.
+# 로비
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-edge
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 사무실
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-core
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 검사실
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-workshop
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 금고
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-vault
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 반출구
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-gate
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 기록(CCTV)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-audit
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 결재 시스템 대역 (운영에서는 사내 결재 시스템으로 교체)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-approval
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# 열쇠 보관소 대역 (운영에서는 클러스터 밖 KMS/HSM 으로 교체)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pft-kms
+  labels:
+    pft.io/part-of: pft
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

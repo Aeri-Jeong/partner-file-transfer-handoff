@@ -1,0 +1,145 @@
+# 공개키와 이력 저장소 주소. 공개키는 비밀이 아니다. `pft keygen` 으로 만든 값으로 바꾼다.
+# 개인키는 여기에 두지 않는다. 방마다 '<방>-signing-key' Secret 을 외부 비밀 관리 도구로 주입한다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-edge
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-core
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-workshop
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-vault
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-gate
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-audit
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-approval
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-common
+  namespace: pft-kms
+data:
+  AUDIT_URL: http://audit.pft-audit:8080
+  PUB_IDP: REPLACE_PUB_IDP
+  PUB_CORE: REPLACE_PUB_CORE
+  PUB_SCAN: REPLACE_PUB_SCAN
+  PUB_APPROVAL: REPLACE_PUB_APPROVAL
+  PUB_DRM: REPLACE_PUB_DRM
+---
+# 사용자·협력사 명부. 운영에서는 인사·SSO 연동 결과로 채운다. 아래는 형식 예시다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-directory
+  namespace: pft-edge
+data:
+  directory.json: |
+    {
+      "internal_cidrs": ["10.0.0.0/8"],
+      "partners": [
+        {"id": "alpha", "name": "알파설비", "rbs_cidrs": ["172.16.10.0/24"], "contract_end": "2027-12-31"}
+      ],
+      "users": [
+        {"id": "e1001", "name": "홍길동", "type": "employee"},
+        {"id": "e2001", "name": "보안감사", "type": "employee", "roles": ["auditor"]},
+        {"id": "a.kim", "name": "알파 김", "type": "partner", "partner": "alpha"}
+      ]
+    }
+---
+# 사용자·협력사 명부. 운영에서는 인사·SSO 연동 결과로 채운다. 아래는 형식 예시다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pft-directory
+  namespace: pft-core
+data:
+  directory.json: |
+    {
+      "internal_cidrs": ["10.0.0.0/8"],
+      "partners": [
+        {"id": "alpha", "name": "알파설비", "rbs_cidrs": ["172.16.10.0/24"], "contract_end": "2027-12-31"}
+      ],
+      "users": [
+        {"id": "e1001", "name": "홍길동", "type": "employee"},
+        {"id": "e2001", "name": "보안감사", "type": "employee", "roles": ["auditor"]},
+        {"id": "a.kim", "name": "알파 김", "type": "partner", "partner": "alpha"}
+      ]
+    }
