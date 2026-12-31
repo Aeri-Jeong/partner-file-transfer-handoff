@@ -32,11 +32,12 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: CORE_URL, value: "http://core.pft-core:8080"}
-            - {name: DIRECTORY_FILE, value: "/etc/pft/directory.json"}
-            - {name: CREDENTIALS_FILE, value: "/etc/pft-cred/credentials.json"}
-            - {name: TRUST_PROXY, value: "1"}
-            - name: KEY_PRIVATE
+            - {name: PFT_CORE_URL, value: "http://core.pft-core:8080"}
+            - {name: PFT_DIRECTORY_FILE, value: "/etc/pft/directory.json"}
+            - {name: PFT_CREDENTIALS_FILE, value: "/etc/pft-cred/credentials.json"}
+            - {name: PFT_GATE_URL, value: "https://export.example.com"}
+            - {name: PFT_TRUST_PROXY, value: "true"}
+            - name: PFT_KEY_PRIVATE
               valueFrom:
                 secretKeyRef: {name: portal-signing-key, key: private}
           ports:
@@ -45,22 +46,28 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
           volumeMounts:
             - {name: pft-directory, mountPath: /etc/pft, readOnly: true}
             - {name: portal-credentials, mountPath: /etc/pft-cred, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: pft-directory
           configMap: {name: pft-directory}
         - name: portal-credentials
           secret: {secretName: portal-credentials}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -106,31 +113,33 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: DB_PATH, value: "/data/core.db"}
-            - {name: DIRECTORY_FILE, value: "/etc/pft/directory.json"}
-            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
-            - {name: SCAN_URL, value: "http://scan.pft-workshop:8080"}
-            - {name: VIEW_URL, value: "http://view.pft-workshop:8080"}
-            - {name: DRM_URL, value: "http://drm.pft-workshop:8080"}
-            - {name: APPROVAL_URL, value: "http://approval.pft-approval:8080"}
-            - name: KEY_PRIVATE
+            - {name: PFT_DB_URL, value: "jdbc:h2:file:/data/core"}
+            - {name: PFT_DIRECTORY_FILE, value: "/etc/pft/directory.json"}
+            - {name: PFT_VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: PFT_SCAN_URL, value: "http://scan.pft-workshop:8080"}
+            - {name: PFT_VIEW_URL, value: "http://view.pft-workshop:8080"}
+            - {name: PFT_DRM_URL, value: "http://drm.pft-workshop:8080"}
+            - {name: PFT_APPROVAL_URL, value: "http://approval.pft-approval:8080"}
+            - name: PFT_KEY_PRIVATE
               valueFrom:
                 secretKeyRef: {name: core-signing-key, key: private}
           ports:
             - {containerPort: 8080}
-            - {containerPort: 8081}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
           volumeMounts:
             - {name: data, mountPath: /data}
             - {name: pft-directory, mountPath: /etc/pft, readOnly: true}
@@ -152,7 +161,6 @@ spec:
   selector: {app: core}
   ports:
     - {name: p8080, port: 8080, targetPort: 8080}
-    - {name: p8081, port: 8081, targetPort: 8081}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -200,10 +208,10 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
-            - {name: SCANNER_URL, value: "http://REPLACE-security-module.example.internal/scan"}
-            - {name: ALLOW_MOCK, value: "1"}
-            - name: KEY_PRIVATE
+            - {name: PFT_VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: PFT_SCANNER_URL, value: "http://REPLACE-security-module.example.internal/scan"}
+            - {name: PFT_ALLOW_MOCK, value: "true"}
+            - name: PFT_KEY_PRIVATE
               valueFrom:
                 secretKeyRef: {name: scan-signing-key, key: private}
           ports:
@@ -212,14 +220,22 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -267,21 +283,29 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: PFT_VAULT_URL, value: "http://vault.pft-vault:8080"}
           ports:
             - {containerPort: 8080}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -329,9 +353,9 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
-            - {name: ALLOW_MOCK, value: "1"}
-            - name: KEY_PRIVATE
+            - {name: PFT_VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: PFT_ALLOW_MOCK, value: "true"}
+            - name: PFT_KEY_PRIVATE
               valueFrom:
                 secretKeyRef: {name: drm-signing-key, key: private}
           ports:
@@ -340,14 +364,22 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -393,27 +425,33 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: DATA_DIR, value: "/data"}
-            - {name: KMS_URL, value: "http://kms.pft-kms:8080"}
+            - {name: PFT_DATA_DIR, value: "/data"}
+            - {name: PFT_KMS_URL, value: "http://kms.pft-kms:8080"}
           ports:
             - {containerPort: 8080}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
           volumeMounts:
             - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: vault-data}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -469,23 +507,31 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: CORE_INTERNAL_URL, value: "http://core.pft-core:8081"}
-            - {name: VAULT_URL, value: "http://vault.pft-vault:8080"}
-            - {name: TRUST_PROXY, value: "1"}
+            - {name: PFT_CORE_URL, value: "http://core.pft-core:8080"}
+            - {name: PFT_VAULT_URL, value: "http://vault.pft-vault:8080"}
+            - {name: PFT_TRUST_PROXY, value: "true"}
           ports:
             - {containerPort: 8080}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -531,30 +577,36 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - {name: DATA_DIR, value: "/data"}
-            - {name: WORM_DIR, value: "/worm"}
+            - {name: PFT_DATA_DIR, value: "/data"}
+            - {name: PFT_WORM_DIR, value: "/worm"}
           ports:
             - {containerPort: 8080}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
           volumeMounts:
             - {name: data, mountPath: /data}
             - {name: worm, mountPath: /worm}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: audit-data}
         - name: worm
           persistentVolumeClaim: {claimName: audit-worm}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -621,7 +673,7 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - name: KEY_PRIVATE
+            - name: PFT_KEY_PRIVATE
               valueFrom:
                 secretKeyRef: {name: approval-signing-key, key: private}
           ports:
@@ -630,14 +682,22 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -683,7 +743,7 @@ spec:
           envFrom:
             - configMapRef: {name: pft-common}
           env:
-            - name: KMS_MASTER
+            - name: PFT_KMS_MASTER
               valueFrom:
                 secretKeyRef: {name: kms-master, key: master}
           ports:
@@ -692,14 +752,22 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           livenessProbe:
             httpGet: {path: /healthz, port: 8080}
-            initialDelaySeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {memory: 512Mi}
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}
 ---
 apiVersion: v1
 kind: Service

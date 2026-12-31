@@ -288,9 +288,6 @@ spec:
           podSelector:
             matchLabels:
               app: portal
-      ports:
-        - {protocol: TCP, port: 8080}
-    - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: pft-gate
@@ -298,7 +295,7 @@ spec:
             matchLabels:
               app: gate
       ports:
-        - {protocol: TCP, port: 8081}
+        - {protocol: TCP, port: 8080}
   egress:
     - to:
         - namespaceSelector:
@@ -566,7 +563,7 @@ spec:
             matchLabels:
               app: core
       ports:
-        - {protocol: TCP, port: 8081}
+        - {protocol: TCP, port: 8080}
     - to:
         - namespaceSelector:
             matchLabels:
